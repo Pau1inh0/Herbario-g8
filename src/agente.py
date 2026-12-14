@@ -69,7 +69,8 @@ def obtener_llm():
                           base_url=os.getenv("OLLAMA_URL", "http://localhost:11434"))
     if proveedor == "anthropic":
         from langchain_anthropic import ChatAnthropic
-        return ChatAnthropic(model=modelo or "claude-haiku-5-5", max_tokens=800)
+        # el tope incluye lo que el modelo razona antes de contestar; con poco, la respuesta sale cortada
+        return ChatAnthropic(model=modelo or "claude-haiku-5-5", max_tokens=4000, timeout=40, max_retries=1)
     if proveedor == "openai":  # OpenAI o cualquier servicio compatible, con LLM_BASE_URL
         from langchain_openai import ChatOpenAI
         return ChatOpenAI(model=modelo or "gpt-4o-mini", temperature=0, base_url=os.getenv("LLM_BASE_URL") or None)
