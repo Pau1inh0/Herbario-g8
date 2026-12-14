@@ -12,7 +12,7 @@ Artículos PDF ─► PLN (GLiNER) ───┘          ▲                    
                                      Ontología OWL (Darwin Core)
 ```
 
-En la presentación final el agente se usa desde una web con dashboard, publicada en una VM gratuita de Oracle Cloud:
+En la presentación final el agente se usa desde una web con dashboard, publicada en una VM de Oracle Cloud: <https://147-15-54-39.sslip.io>
 
 ```
 navegador ─► Caddy (HTTPS) ─► FastAPI (web/servidor.py) ─► agente con herramientas (src/agente.py) ─► Neo4j
