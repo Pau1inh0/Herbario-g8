@@ -74,7 +74,7 @@ hg:Fuente a owl:Class ;
     rdfs:comment "Documento o registro de donde se extrajo un hecho (trazabilidad)."@es .
 
 #################################################################
-#   Propiedades de objeto (10)
+#   Propiedades de objeto (11)
 #################################################################
 
 hg:perteneceA a owl:ObjectProperty ;
@@ -115,6 +115,12 @@ hg:esSinonimoDe a owl:ObjectProperty ;
 hg:citadoEn a owl:ObjectProperty ;
     rdfs:label "citado en"@es ;
     rdfs:domain hg:Especimen ; rdfs:range hg:Publicacion .
+
+hg:menciona a owl:ObjectProperty ;
+    rdfs:label "menciona"@es ;
+    rdfs:domain hg:Publicacion ; rdfs:range hg:Especie ;
+    rdfs:comment "El texto del artículo nombra a la especie. Une la bibliografía con las colectas."@es ;
+    skos:closeMatch dcterms:subject .
 
 hg:extraidoDe a owl:ObjectProperty ;
     rdfs:label "extraído de"@es ;

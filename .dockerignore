@@ -1,0 +1,12 @@
+.git
+.env
+.venv
+.vscode
+__pycache__
+data/epmc_xml
+data/pdfs/*.pdf
+data/registro_consultas.jsonl
+*.pptx
+*.docx
+consultas
+ontologia

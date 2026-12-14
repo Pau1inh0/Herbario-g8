@@ -24,7 +24,7 @@ import json
 import re
 from pathlib import Path
 
-import fitz  # PyMuPDF
+import pymupdf as fitz
 
 CARPETA_PDF = Path("data/pdfs")
 SALIDA_TRIPLETAS = Path("data/tripletas.jsonl")
@@ -215,13 +215,19 @@ def generos_conocidos() -> set[str]:
 
 def extraer(pdf: Path, modelo, generos: set[str]) -> tuple[list[dict], list[dict]]:
     doc = fitz.open(pdf)
-    colectas, fragmentos = [], []
+    fragmentos = []
     for n_pag, pagina in enumerate(doc, start=1):
         texto_pag = re.sub(r"-\n(?=[a-z])", "", pagina.get_text("text")).replace("\n", " ")
         fragmentos.append({"documento": pdf.name, "pagina": n_pag, "texto": texto_pag[:2000]})
 
     # todo el documento como un solo texto: las listas de especímenes cruzan páginas
     texto, inicios = texto_documento(doc)
+    return extraer_de_texto(pdf.name, texto, inicios, modelo, generos), fragmentos
+
+
+def extraer_de_texto(documento: str, texto: str, inicios: list[int], modelo, generos: set[str]) -> list[dict]:
+    """Extrae las colectas de un texto ya limpio. La usan los PDF (paso 2) y los XML de Europe PMC (paso 5)."""
+    colectas = []
     encabezados = [(m.start(1), f"{m.group(1)} {m.group(2)}") for m in RE_ENCABEZADO.finditer(texto)
                    if es_binomio_valido(m.group(1), m.group(2), generos)]
     texto_plano = texto.replace("\n", " ")  # mismo largo: las posiciones siguen valiendo
@@ -256,7 +262,7 @@ def extraer(pdf: Path, modelo, generos: set[str]) -> tuple[list[dict], list[dict
             m_col = colectores[-1] if colectores else None  # el colector va al final de la cita
             m_herb = RE_HERBARIO.search(cita)
             registro = {
-                "documento": pdf.name,
+                "documento": documento,
                 "pagina": pagina_de(cursor, inicios),
                 "fragmento": cita[:500],
                 "especie": especie_actual,
@@ -270,7 +276,7 @@ def extraer(pdf: Path, modelo, generos: set[str]) -> tuple[list[dict], list[dict
                 "metodo": "reglas",
             }
 
-            if modelo is not None:
+            if modelo is not None and len(cita) <= 400:  # las más largas son texto corrido y se descartan abajo
                 for ent in modelo.predict_entities(cita, ETIQUETAS_GLINER, threshold=0.45):
                     if (ent["label"] == "localidad" and not registro["localidad"]
                             and not localidad_invalida(ent["text"])):
@@ -296,7 +302,7 @@ def extraer(pdf: Path, modelo, generos: set[str]) -> tuple[list[dict], list[dict
             es_cita = (m_col or m_herb or registro["fecha"]) and len(cita) <= 400
             if registro["especie"] and (registro["region"] or registro["altitud"]) and es_cita:
                 colectas.append(registro)
-    return colectas, fragmentos
+    return colectas
 
 
 def main():

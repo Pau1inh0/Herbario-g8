@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HerbarioGraph</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 29V13M16 20C7 20 5 13 5 6c8 0 11 5 11 14Zm0-5c0-7 4-10 11-10 0 7-3 11-11 10Z' fill='%231e7a4c' stroke='%231e7a4c' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header>
+  <h1>HerbarioGraph</h1>
+  <nav>
+    <button type="button" data-vista="preguntar" aria-current="page">Preguntar</button>
+    <button type="button" data-vista="indicadores">Indicadores</button>
+  </nav>
+</header>
+
+<main id="preguntar">
+  <form id="formulario">
+    <label for="pregunta">Pregunta sobre las colectas de <i>Polylepis</i> en el Perú</label>
+    <div class="campo">
+      <input id="pregunta" maxlength="300" minlength="3" required autocomplete="off"
+             placeholder="¿Qué especies de Polylepis se colectaron sobre 4000 m en Áncash?">
+      <button type="submit">Preguntar</button>
+    </div>
+  </form>
+  <ul id="ejemplos" aria-label="Preguntas de ejemplo">
+    <li><button type="button">¿Qué especies de Polylepis se colectaron sobre 4000 m en Áncash?</button></li>
+    <li><button type="button">¿Qué especies hay en Áncash pero no en Cusco?</button></li>
+    <li><button type="button">¿Con qué otros nombres se ha registrado Polylepis racemosa?</button></li>
+    <li><button type="button">¿Qué colectó Weberbauer antes de 1920?</button></li>
+    <li><button type="button">¿En qué casos los artículos y GBIF se contradicen?</button></li>
+    <li><button type="button">¿Qué artículos hablan de las especies colectadas en Moquegua?</button></li>
+    <li><button type="button">¿Qué amenazas tienen los bosques de queñual?</button></li>
+  </ul>
+  <div id="resultado" aria-live="polite"></div>
+</main>
+
+<main id="indicadores" hidden>
+  <p id="estado-indicadores">Cargando indicadores…</p>
+  <div id="tablero" hidden>
+    <section class="cifras" id="cifras"></section>
+    <div class="graficos">
+      <section class="grafico"><h2>Registros por departamento</h2><div id="g-region"></div></section>
+      <section class="grafico"><h2>Registros por especie</h2><div id="g-especie"></div></section>
+      <section class="grafico"><h2>Registros por década de colecta</h2><div id="g-decada"></div></section>
+      <section class="grafico"><h2>Altitud donde se colectó cada especie</h2>
+        <p class="nota">La barra cubre el 90 % central de los registros; el punto es la mediana. Especies con 20 registros o más.</p>
+        <div id="g-altitud"></div></section>
+    </div>
+    <section class="calidad"><h2>Calidad del conocimiento</h2><table id="t-calidad"></table></section>
+    <section class="calidad"><h2>Uso del agente</h2><table id="t-uso"></table></section>
+  </div>
+</main>
+
+<footer>Grupo 9 · Gestión del Conocimiento · UNMSM 2026-II. Datos: GBIF y artículos de acceso abierto.</footer>
+<div id="globo" role="tooltip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

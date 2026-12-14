@@ -1,7 +1,7 @@
 # CLAUDE.md · HerbarioGraph
 
-Responde y escribe siempre en español. El usuario es Fabrizio, estudiante de Ingeniería de Sistemas (UNMSM-FISI),
-trabaja en Windows con PowerShell, VS Code y un entorno virtual en `.venv`.
+Responde y escribe siempre en español. Trabajan cuatro estudiantes de Ingeniería de Sistemas (UNMSM-FISI): Fabrizio Ortiz,
+Emerson Palacios, Pablo Suarez y Kevin Gonzales. Usan Windows con PowerShell, VS Code y un entorno virtual en `.venv`.
 
 ## Qué es el proyecto
 
@@ -12,11 +12,14 @@ que cita sus fuentes.
 
 Pregunta demo (múltiples saltos): **¿Qué especies de Polylepis se colectaron sobre 4000 m en Áncash?**
 
-## Entrega inmediata: primer avance (semana 10, GraphRAG)
+## Entrega inmediata: presentación final (semana 15)
 
-Se presenta 10 minutos + 5 de preguntas. Rúbrica: contenido 8 pts (cumplir el hito de la semana), demostración
-en vivo 6 pts (con fallos = 3), respuestas de todos los integrantes 6 pts. El alcance llega hasta el hito de la
-semana 10. **No implementar todavía** despliegue en la nube, RAGAS, dashboard ni propuesta PROCIENCIA (semanas 11 a 14).
+10 minutos de demo desde la URL pública, 5 de propuesta PROCIENCIA y 5 de preguntas. Rúbrica: agente que responde preguntas
+**nuevas** de múltiples saltos con citas 5, demo en la nube y dashboard 4, propuesta PROCIENCIA 6, justificación con la teoría
+del curso 2, defensa de todos 3. Sin constancia de envío, la propuesta no se califica (el concurso cerró el 07/12/2026).
+
+Decisiones del grupo (2026-12-14): **no** usar Streamlit ni Vercel; desplegar en una VM gratuita de Oracle Cloud, como indicó
+el docente (región Brasil o Colombia, no Santiago); el LLM se usa por API; **no** hacer la evaluación de 30 preguntas con RAGAS.
 
 ## Estructura
 
@@ -25,54 +28,39 @@ semana 10. **No implementar todavía** despliegue en la nube, RAGAS, dashboard n
 | `src/01_descargar_gbif.py` | Descarga especímenes de GBIF → `data/gbif_registros.csv` |
 | `src/02_extraer_pln.py` | PLN sobre PDF en `data/pdfs/` (GLiNER + reglas) → `data/tripletas.jsonl`, `data/fragmentos.jsonl` |
 | `src/03_cargar_neo4j.py` | Carga todo en Neo4j AuraDB con embeddings e índice vectorial `fragmentos` |
-| `src/04_agente_graphrag.py` | Agente: pregunta → Cypher + búsqueda semántica → respuesta con citas. `--demo` = consulta fija sin LLM |
-| `ontologia/herbariograph.ttl` / `.owl` | Ontología: 11 clases, 10 propiedades de objeto, 6 de datos, alineada a Darwin Core |
+| `src/05_ampliar_corpus.py` | Artículos abiertos de Europe PMC/PMC → `data/*_epmc.*`. Se corre antes del paso 3 |
+| `src/agente.py` | **Agente final** (LangGraph): planificar → ejecutar → redactar. Lo usan la web y la terminal |
+| `src/herramientas.py` | Siete herramientas de solo lectura sobre Neo4j |
+| `src/reglas.py` | Respaldo sin LLM: interpreta la pregunta y redacta con plantillas |
+| `web/servidor.py`, `web/estatico/` | API FastAPI y página (agente + dashboard), sin librerías de JavaScript |
+| `despliegue/GUIA_ORACLE.md`, `docker-compose.yml`, `Dockerfile` | Publicación en Oracle Cloud |
+| `src/04_agente_graphrag.py` | Agente del avance 1: pregunta → Cypher + búsqueda semántica → respuesta con citas. `--demo` = consulta fija sin LLM |
+| `ontologia/herbariograph.ttl` / `.owl` | Ontología: 11 clases, 11 propiedades de objeto, 6 de datos, alineada a Darwin Core |
 | `consultas/consultas_demo.cypher` | Consultas para la demo y las capturas |
 
 Modelo del grafo: `(Especimen)-[:IDENTIFICADO_COMO]->(Especie)-[:PERTENECE_A]->(Genero)`,
 `(Especie)-[:ES_SINONIMO_DE]->(Especie)`, `(Especimen)-[:PROVIENE_DE]->(Colecta)-[:COLECTADO_EN]->(Localidad)-[:UBICADA_EN]->(Region)`,
 `(Colecta)-[:COLECTADO_POR]->(Colector)`, `(Especimen)-[:DEPOSITADO_EN]->(Herbario)`, `(Especimen)-[:EXTRAIDO_DE]->(Fuente)`,
-`(Especimen)-[:CITADO_EN]->(Publicacion)`, `(Fragmento)-[:EXTRAIDO_DE]->(Publicacion)`.
+`(Especimen)-[:CITADO_EN]->(Publicacion)`, `(Publicacion)-[:MENCIONA]->(Especie)`, `(Fragmento)-[:EXTRAIDO_DE]->(Publicacion)`.
 
 ## Estado actual
 
-- [x] Entorno instalado, `.env` con credenciales de Neo4j AuraDB Free.
-- [x] Paso 1 (2026-10-28): 2944 registros GBIF, 478 USM, 30 con nombre sinónimo, 190 registros sobre 4000 m en
-      Áncash (6 especies). El nombre registrado conserva subsp./var.
-- [x] Paso 2: 22 PDF en `data/pdfs/` (ver FUENTES.md), 604 páginas, 757 colectas.
-- [x] Paso 3: grafo cargado: 13 346 nodos, 23 175 relaciones, 32 especies, 8 sinonimias.
-- [x] Paso 4: consulta 1 devuelve 6 especies (245 especímenes, 57 de PDF) con fuentes; `--demo` funciona.
-- [x] Agente con LLM: Ollama 0.40.12 + llama3.1 instalados (2026-10-28). La pregunta demo responde las 6 especies
-      con URL de GBIF en ~35-40 s. En preguntas abiertas llama3.1 a veces resume solo la primera fila.
-- [x] Presentación completa: integrantes (diap. 1), captura de Protégé (diap. 5, `ontologia/cap1.png`),
-      captura de Neo4j (diap. 6, `consultas/consulta2.png`) y salida real del agente (diap. 7).
-
-## Tareas, en orden
-
-1. Volver a correr `python src/01_descargar_gbif.py Polylepis` y anotar el RESUMEN.
-2. Conseguir 15 a 30 artículos PDF de acceso abierto que citen colectas de *Polylepis* en Perú, sobre todo con
-   sección "Material examinado" / "Especímenes examinados". Fuentes: Revista Peruana de Biología
-   (revistasinvestigacion.unmsm.edu.pe/index.php/rpb, plataforma OJS), Arnaldoa, SciELO Perú. Guardarlos en
-   `data/pdfs/` con nombres descriptivos (`autor_anio_tema.pdf`). Usar solo PDF de acceso abierto; registrar en
-   `data/pdfs/FUENTES.md` el título y la URL de cada uno.
-3. Correr `python src/02_extraer_pln.py`. Revisar a mano una muestra de `data/tripletas.jsonl`: si las colectas
-   extraídas son pocas o están mal, ajustar las expresiones regulares y la segmentación según cómo vienen escritas
-   las citas en esos PDF. Mostrar al usuario antes/después.
-4. Correr `python src/03_cargar_neo4j.py --reset` y anotar el RESUMEN del grafo.
-5. Probar las consultas de `consultas/consultas_demo.cypher` (con el driver de Python si hace falta) y confirmar
-   que la consulta 1 devuelve las especies con sus fuentes.
-6. Correr el agente: `python src/04_agente_graphrag.py` (y `--demo` como respaldo). Si `GraphCypherQAChain` o
-   `Neo4jGraph` cambiaron en la versión instalada de `langchain-neo4j`, adaptar el código sin cambiar el comportamiento.
-7. Entregar al usuario una tabla con todos los números para reemplazar los `[N]` de la presentación
-   (`HerbarioGraph_Avance1.pptx`): registros GBIF, PDF procesados, colectas extraídas, nodos, relaciones,
-   especies y sinonimias, más un fragmento real de `tripletas.jsonl` con sus entidades.
+- [x] Avance 1 presentado (2026-10-28): 2944 registros GBIF, 22 PDF, 757 colectas con PLN; grafo de 13 346 nodos y 23 175 relaciones.
+- [x] Corpus ampliado (2026-12-14): 270 artículos abiertos procesados (269 con párrafos útiles) más los 22 PDF. Ninguno de los 270 aportó
+  colectas: sirven para la búsqueda semántica y para la relación `MENCIONA`.
+- [x] Grafo final probado en una Neo4j local: 16 994 nodos, 26 698 relaciones, 3533 registros, 291 artículos con texto, 3983 fragmentos.
+  La AuraDB del grupo **no se tocó** en este trabajo: la web de Oracle usa su propia Neo4j.
+- [x] Agente final, web y dashboard funcionando en local, en modo reglas (sin LLM).
+- [ ] Desplegar en Oracle siguiendo `despliegue/GUIA_ORACLE.md`. El `docker-compose.yml` **no se ha probado** en una VM.
+- [ ] Probar el agente con la API del LLM elegida. Solo se probó con un servidor simulado y en modo reglas.
+- [ ] Completar los `[COMPLETAR]` de `HerbarioGraph_Final.pptx`: URL pública, responsable técnico, monto y constancia de envío.
 
 ## Reglas
 
-- **Nunca inventar datos, números ni resultados.** Todo número de la presentación debe salir de correr los scripts.
+- **Nunca inventar datos, números ni resultados.** Todo número de la presentación debe salir de correr los scripts o del dashboard.
 - **Nunca mostrar, copiar ni subir el contenido de `.env`.** No hacer commit de `.env` ni de `.venv/`.
 - Antes de instalar paquetes nuevos o borrar datos del grafo, avisar al usuario.
 - Mantener los nombres de clases y relaciones de la ontología; si se agrega algo, actualizar también
   `ontologia/herbariograph.ttl`, regenerar el `.owl` y avisar.
 - Cada cambio relevante va en la tabla "Declaración de uso de IA" del README (la guía del curso lo exige).
-- Explicar cada cambio en lenguaje simple: los tres integrantes deben poder defender el código en la exposición.
+- Explicar cada cambio en lenguaje simple: los cuatro integrantes deben poder defender el código en la exposición.

@@ -6,6 +6,7 @@ Carga en Neo4j:
   - las colectas extraídas con PLN (data/tripletas.jsonl)
   - los fragmentos de texto con su embedding (data/fragmentos.jsonl), para la
     búsqueda semántica del agente
+  - lo mismo del corpus ampliado (tripletas_epmc.jsonl y fragmentos_epmc.jsonl), si existe
 
 Cada espécimen queda unido a su Fuente (URL de GBIF o documento + página), así
 que todo hecho del grafo es trazable.
@@ -17,6 +18,7 @@ Uso:
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -39,6 +41,7 @@ RESTRICCIONES = [
     "CREATE CONSTRAINT IF NOT EXISTS FOR (n:Publicacion) REQUIRE n.titulo IS UNIQUE",
     "CREATE CONSTRAINT IF NOT EXISTS FOR (n:Fuente) REQUIRE n.id IS UNIQUE",
     "CREATE CONSTRAINT IF NOT EXISTS FOR (n:Fragmento) REQUIRE n.id IS UNIQUE",
+    "CREATE INDEX IF NOT EXISTS FOR (n:Colecta) ON (n.fechaColecta)",
 ]
 
 # Un espécimen completo, con todas sus relaciones y su fuente.
@@ -89,10 +92,24 @@ FOREACH (_ IN CASE WHEN f.publicacion IS NOT NULL THEN [1] ELSE [] END |
 CARGA_FRAGMENTO = """
 UNWIND $filas AS f
 MERGE (fr:Fragmento {id: f.id})
-SET fr.texto = f.texto, fr.documento = f.documento, fr.pagina = f.pagina, fr.embedding = f.embedding
+SET fr.texto = f.texto, fr.documento = f.documento, fr.pagina = f.pagina, fr.embedding = f.embedding,
+    fr.seccion = f.seccion, fr.url = f.url, fr.tituloArticulo = f.titulo
 WITH fr, f
 MERGE (pub:Publicacion {titulo: f.documento})
 MERGE (fr)-[:EXTRAIDO_DE]->(pub)
+"""
+
+
+# Qué especies menciona cada artículo: une el texto (búsqueda semántica) con el grafo de colectas
+CARGA_MENCIONES = """
+UNWIND $filas AS f
+MATCH (pub:Publicacion {titulo: f.documento})
+SET pub.nombre = f.nombre, pub.url = f.url
+WITH pub, f
+UNWIND f.especies AS m
+MATCH (e:Especie {nombre: m.especie})
+MERGE (pub)-[r:MENCIONA]->(e)
+SET r.fragmentos = m.fragmentos
 """
 
 
@@ -101,6 +118,31 @@ def limpio(v):
         return None
     v = str(v).strip()
     return v or None
+
+
+MESES = {m: i for i, nombres in enumerate(
+    [("ene", "jan"), ("feb",), ("mar",), ("abr", "apr"), ("may",), ("jun",), ("jul",), ("ago", "aug"),
+     ("set", "sep"), ("oct",), ("nov",), ("dic", "dec")], start=1) for m in nombres}
+
+
+def fecha_iso(v) -> str | None:
+    """'30 June 2009' (PDF) -> '2009-06-30'. GBIF ya viene en ese formato. Con un solo formato se puede
+    filtrar por año y comparar las dos fuentes."""
+    v = limpio(v)
+    if not v:
+        return None
+    m = re.match(r"(\d{1,2})\s+([a-zA-Z]+)\.?\s+(\d{4})", v)
+    if not m:
+        return v[:10]  # GBIF: quita la hora ('2009-06-30T00:00') y el fin de los rangos
+    mes = MESES.get(m.group(2)[:3].lower())
+    return f"{m.group(3)}-{mes:02d}-{int(m.group(1)):02d}" if mes else v
+
+
+def altitud_valida(v) -> float | None:
+    """El punto más alto del Perú mide 6768 m: un valor mayor es un error de la fuente (GBIF trae
+    uno de 12000, quizá en pies). Se carga el espécimen, pero sin altitud."""
+    alt = pd.to_numeric(v, errors="coerce")
+    return float(alt) if pd.notna(alt) and 0 < alt <= 6768 else None
 
 
 def filas_gbif(ruta: Path) -> list[dict]:
@@ -112,7 +154,6 @@ def filas_gbif(ruta: Path) -> list[dict]:
     aceptados = set(df["nombre_aceptado"])
     filas = []
     for _, r in df.iterrows():
-        alt = pd.to_numeric(r["altitud"], errors="coerce")
         registrado = r["nombre_aceptado"] if r["nombre_registrado"] in aceptados else r["nombre_registrado"]
         filas.append({
             "id": f"gbif:{int(r['gbif_id'])}",
@@ -120,8 +161,8 @@ def filas_gbif(ruta: Path) -> list[dict]:
             "nombre_aceptado": r["nombre_aceptado"],
             "nombre_registrado": registrado,
             "catalogo": limpio(r["catalogo"]),
-            "altitud": None if pd.isna(alt) else float(alt),
-            "fecha": limpio(r["fecha"]),
+            "altitud": altitud_valida(r["altitud"]),
+            "fecha": fecha_iso(r["fecha"]),
             "region": limpio(r["region"]),
             "localidad": limpio(r["localidad"]),
             "colector": limpio(r["colector"]),
@@ -146,18 +187,42 @@ def filas_pln(ruta: Path) -> list[dict]:
             "nombre_aceptado": especie,   # el nombre se valida luego contra GBIF
             "nombre_registrado": especie,
             "catalogo": r.get("numero_colecta"),
-            "altitud": r.get("altitud"),
-            "fecha": r.get("fecha"),
+            "altitud": altitud_valida(r.get("altitud")),
+            "fecha": fecha_iso(r.get("fecha")),
             "region": r.get("region"),
             "localidad": r.get("localidad"),
             "colector": r.get("colector"),
             "herbario": r.get("herbario"),
             "publicacion": r["documento"],
             "fuente_id": f"pdf:{r['documento']}:p{r['pagina']}:{i}",  # una Fuente por colecta: guarda su cita exacta
-            "fuente_url": f"{r['documento']} (página {r['pagina']})",
+            "fuente_url": r.get("url") or f"{r['documento']} (página {r['pagina']})",
             "tipo": "PLN",
             "fragmento": r["fragmento"],
         })
+    return filas
+
+
+def menciones(frags: list[dict], especies: list[str]) -> list[dict]:
+    """Busca nombres de especies en los fragmentos. La forma corta ('P. incana') solo cuenta si el artículo
+    también escribe 'Polylepis incana' completo: 'P.' puede ser otro género (Puya, Prunus...)."""
+    fuentes = Path("data/pdfs/FUENTES.md").read_text(encoding="utf-8")
+    pdfs = {pdf: (cita, url) for pdf, cita, url in
+            re.findall(r"^\| `(.+?\.pdf)` \| (.+?) \| (https?://\S+) \|$", fuentes, re.MULTILINE)}
+    epitetos = {e.split()[1]: e for e in especies if re.fullmatch(r"Polylepis [a-z-]+", e)}
+    patron = re.compile(rf"\b(Polylepis|P\.)\s+({'|'.join(sorted(epitetos, key=len, reverse=True))})\b")
+    documentos: dict = {}
+    for f in frags:
+        d = documentos.setdefault(f["documento"], {"f": f, "completos": set(), "conteo": {}})
+        halladas = {(m.group(1), m.group(2)) for m in patron.finditer(f["texto"])}
+        d["completos"] |= {ep for genero, ep in halladas if genero == "Polylepis"}
+        for ep in {ep for _, ep in halladas}:
+            d["conteo"][ep] = d["conteo"].get(ep, 0) + 1
+    filas = []
+    for documento, d in documentos.items():
+        cita, url = pdfs.get(documento, (d["f"]["titulo"], d["f"]["url"]))
+        filas.append({"documento": documento, "nombre": cita.replace("*", "") if cita else documento, "url": url,
+                      "especies": [{"especie": epitetos[ep], "fragmentos": n} for ep, n in d["conteo"].items()
+                                   if ep in d["completos"]]})
     return filas
 
 
@@ -181,7 +246,8 @@ def main():
             s.run(q)
 
         for nombre, ruta, lector in [("GBIF", Path("data/gbif_registros.csv"), filas_gbif),
-                                     ("PLN", Path("data/tripletas.jsonl"), filas_pln)]:
+                                     ("PLN", Path("data/tripletas.jsonl"), filas_pln),
+                                     ("PLN Europe PMC", Path("data/tripletas_epmc.jsonl"), filas_pln)]:
             if not ruta.exists():
                 print(f"(sin {ruta}, se omite {nombre})")
                 continue
@@ -190,11 +256,12 @@ def main():
                 s.run(CARGA_ESPECIMEN, filas=lote)
             print(f"{nombre}: {len(filas)} especímenes cargados")
 
-        ruta_frag = Path("data/fragmentos.jsonl")
-        if ruta_frag.exists():
+        rutas_frag = [r for r in (Path("data/fragmentos.jsonl"), Path("data/fragmentos_epmc.jsonl")) if r.exists()]
+        if rutas_frag:
             from sentence_transformers import SentenceTransformer
             modelo = SentenceTransformer(MODELO_EMBEDDINGS)
-            frags = [json.loads(l) for l in ruta_frag.read_text(encoding="utf-8").splitlines()]
+            frags = [{"seccion": None, "url": None, "titulo": None, **json.loads(l)}
+                     for ruta in rutas_frag for l in ruta.read_text(encoding="utf-8").splitlines() if l]
             vectores = modelo.encode([f["texto"] for f in frags], show_progress_bar=True)
             filas = [{**f, "id": f"{f['documento']}:p{f['pagina']}", "embedding": v.tolist()}
                      for f, v in zip(frags, vectores)]
@@ -205,6 +272,14 @@ def main():
                      OPTIONS {indexConfig: {`vector.dimensions`: 384,
                                             `vector.similarity_function`: 'cosine'}}""")
             print(f"Fragmentos con embedding: {len(filas)}")
+
+            especies = [r["n"] for r in s.run("MATCH (e:Especie) RETURN e.nombre AS n")]
+            filas = menciones(frags, especies)
+            for lote in en_lotes(filas):
+                s.run(CARGA_MENCIONES, filas=lote)
+            con = [f for f in filas if f["especies"]]
+            print(f"Artículos: {len(filas)} · mencionan alguna especie de Polylepis: {len(con)} · "
+                  f"menciones artículo-especie: {sum(len(f['especies']) for f in con)}")
 
         print("\n=== RESUMEN DEL GRAFO (anótalo para la presentación) ===")
         for r in s.run("MATCH (n) RETURN labels(n)[0] AS tipo, count(*) AS total ORDER BY total DESC"):

@@ -1,0 +1,11 @@
+# SITIO viene del .env, por ejemplo: 140-238-1-2.sslip.io  (Caddy consigue el certificado HTTPS solo)
+{$SITIO} {
+	encode gzip
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+	}
+	reverse_proxy app:8000
+}

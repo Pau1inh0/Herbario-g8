@@ -8,3 +8,7 @@ __pycache__/
 data/pdfs/*.pdf
 # programas locales (no son parte del proyecto)
 Protege-5.6.9/
+# textos completos descargados de Europe PMC (se regeneran con el paso 5)
+data/epmc_xml/
+# preguntas recibidas por la web (las genera el servidor)
+data/registro_consultas.jsonl
