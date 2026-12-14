@@ -129,10 +129,13 @@ Gemini, con nivel gratuito (clave en <https://aistudio.google.com/api-keys>, sin
 
 ```
 LLM_PROVIDER=openai
-LLM_MODEL=gemini-4-hydrogen
+LLM_MODEL=gemini-4-hydrogen,gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite
 LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 OPENAI_API_KEY=tu_clave_de_gemini
 ```
+
+Con varios modelos separados por comas, si uno falla o agota su cupo gratuito se usa el siguiente. Repetir una pregunta ya respondida
+por el modelo no gasta cupo, hasta que se reinicie la aplicación.
 
 Claude u otro servicio compatible con OpenAI:
 

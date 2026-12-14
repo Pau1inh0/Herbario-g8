@@ -120,6 +120,12 @@ def planificar_con_reglas(pregunta: str) -> list[dict]:
             args["ordenar_por"] = "mayor_altitud"
         elif re.search(r"(?:mas baj[ao]|menor) (?:altitud|altura)?", t):
             args["ordenar_por"] = "menor_altitud"
+    if re.search(r"mas (?:numero de )?(?:departamentos|regiones)|(?:\d+|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|varios|varias)"
+                 r" (?:departamentos|regiones)", t):  # "¿quién colectó en al menos ocho departamentos?"
+        args.update(agrupar_por="colector" if re.search(r"colector|quien", t) else "especie", ordenar_por="mas_departamentos")
+        de_texto = None
+    elif args.get("agrupar_por", "especie") != "especie" and re.search(r"(?:mas|mayor) (?:\w+ de )?especies|diversidad", t):
+        args["ordenar_por"], de_texto = "mas_especies", None
     if "decada" in args.values():
         de_texto = None  # "¿cómo evolucionaron por década?" es un conteo, aunque diga "cómo"
     if not de_texto and ((de_colectas and filtros) or "agrupar_por" in args):
@@ -168,6 +174,12 @@ def redactar_con_plantilla(hechos: list[dict]) -> str:
         if extremo and filas:
             return (f"{filas[0][grupo]}, con un registro a {filas[0][extremo]:.0f} m. Le siguen "
                     + enumerar([f"{f[grupo]} ({f[extremo]:.0f} m)" for f in filas[1:5]] or ["ninguna más"]) + ".")
+        cuenta = {"mas_especies": ("especies_distintas", "especies distintas"),
+                  "mas_departamentos": ("departamentos", "departamentos")}.get(a.get("ordenar_por"))
+        if cuenta:
+            primero = f"{filas[0][grupo]}".replace("|", ", ")
+            return (f"{primero}, con {filas[0][cuenta[0]]} {cuenta[1]}. Le siguen "
+                    + enumerar([f"{f[grupo]} ({f[cuenta[0]]})".replace("|", ", ") for f in filas[1:8]] or ["ninguno más"]) + ".")
         mostrar = filas if grupo == "decada" else filas[:8]
         lista = enumerar([f"{f[grupo]} ({f['registros']})" for f in mostrar])
         if len(filas) == 1 and grupo == "especie" and filas[0]["altitud_minima"]:

@@ -137,6 +137,7 @@ Según la guía del curso, se declara el uso de herramientas de IA:
 | Claude Code (Anthropic), 2026-12-14 | Paso 5: búsqueda y descarga de artículos con licencia abierta (Europe PMC y PubMed Central) para llegar al mínimo de 200 documentos de la guía. `extraer()` del paso 2 se dividió para reutilizar sus reglas. |
 | Claude Code (Anthropic), 2026-12-14 | Paso 3: fechas de los PDF en el mismo formato que GBIF; altitudes mayores a 6768 m (imposibles en el Perú) se descartan; nueva relación `MENCIONA` (artículo → especie), también en la ontología. |
 | Claude Code (Anthropic), 2026-12-14 | Agente con siete herramientas y modo de respaldo sin LLM (`src/agente.py`, `herramientas.py`, `reglas.py`). |
+| Claude Code (Anthropic), 2026-12-14 | Agente: prueba varios modelos en orden si uno agota su cupo, reutiliza respuestas ya dadas y cuenta especies o departamentos distintos por grupo. |
 | Claude Code (Anthropic), 2026-12-14 | Web con dashboard (`web/`), archivos de despliegue y guía para Oracle Cloud, y borrador de la presentación final con notas del orador. |
 
 El grupo revisó, ejecutó y adaptó el código, y es responsable de su funcionamiento.

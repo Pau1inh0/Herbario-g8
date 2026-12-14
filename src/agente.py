@@ -58,11 +58,16 @@ class Estado(TypedDict):
     respuesta: str
 
 
+def modelos() -> list[str | None]:
+    """LLM_MODEL admite varios modelos separados por comas: si el primero falla o agotó su cupo, se usa el siguiente."""
+    return [m.strip() for m in os.getenv("LLM_MODEL", "").split(",") if m.strip()] or [None]
+
+
 @lru_cache
-def obtener_llm():
-    """El modelo se elige en .env (LLM_PROVIDER). 'ninguno' = solo reglas."""
+def obtener_llm(modelo: str | None = None):
+    """El proveedor se elige en .env (LLM_PROVIDER). 'ninguno' = solo reglas."""
     proveedor = os.getenv("LLM_PROVIDER", "ninguno").lower()
-    modelo = os.getenv("LLM_MODEL")
+    modelo = modelo or modelos()[0]
     if proveedor == "ollama":
         from langchain_ollama import ChatOllama
         return ChatOllama(model=modelo or "llama3.1", temperature=0, num_ctx=4096, num_predict=400, keep_alive="24h",
@@ -70,11 +75,24 @@ def obtener_llm():
     if proveedor == "anthropic":
         from langchain_anthropic import ChatAnthropic
         # el tope incluye lo que el modelo razona antes de contestar; con poco, la respuesta sale cortada
-        return ChatAnthropic(model=modelo or "claude-haiku-5-5", max_tokens=4000, timeout=40, max_retries=1)
+        return ChatAnthropic(model=modelo or "claude-haiku-5-5", max_tokens=4000, timeout=25, max_retries=0)
     if proveedor == "openai":  # OpenAI o cualquier servicio compatible, con LLM_BASE_URL
         from langchain_openai import ChatOpenAI
-        return ChatOpenAI(model=modelo or "gpt-4o-mini", base_url=os.getenv("LLM_BASE_URL") or None, timeout=40, max_retries=1)
+        return ChatOpenAI(model=modelo or "gpt-4o-mini", base_url=os.getenv("LLM_BASE_URL") or None, timeout=25, max_retries=0)
     return None
+
+
+def pedir_al_llm(mensajes, con_herramientas: bool = False):
+    """Prueba los modelos en orden y devuelve la primera respuesta. Si todos fallan, lanza el último error."""
+    ultimo = None
+    for modelo in modelos():
+        try:
+            llm = obtener_llm(modelo)
+            return (llm.bind_tools(HERRAMIENTAS) if con_herramientas else llm).invoke(mensajes)
+        except Exception as error:
+            print(f"(el modelo {modelo or 'por defecto'} falló: {str(error)[:300]})", file=sys.stderr, flush=True)
+            ultimo = error
+    raise ultimo
 
 
 def planificar(e: Estado) -> dict:
@@ -85,11 +103,12 @@ def planificar(e: Estado) -> dict:
                                f"{h['error'] or 'sin resultados'}" for h in e["hechos"])
             pregunta = e["pregunta"] + (f"\n\nYa probaste esto y no sirvió:{intentos}\nPrueba otra herramienta u otros filtros."
                                         if intentos else "")
-            r = obtener_llm().bind_tools(HERRAMIENTAS).invoke([SystemMessage(SISTEMA), HumanMessage(pregunta)])
+            r = pedir_al_llm([SystemMessage(SISTEMA), HumanMessage(pregunta)], con_herramientas=True)
             if r.tool_calls:
                 return {"mensajes": [r], "vueltas": e["vueltas"] + 1}
+            print("(el LLM no eligió ninguna herramienta, se usan reglas)", file=sys.stderr, flush=True)
         except Exception as error:
-            print(f"(el LLM falló al planificar, se usan reglas: {error})", file=sys.stderr)
+            print(f"(el LLM falló al planificar, se usan reglas: {str(error)[:200]})", file=sys.stderr, flush=True)
     plan = [{**paso, "id": f"regla-{i}", "type": "tool_call"}
             for i, paso in enumerate(planificar_con_reglas(e["pregunta"]))]
     return {"mensajes": [AIMessage("", tool_calls=plan)], "vueltas": e["vueltas"] + 1, "modo": "reglas"}
@@ -137,12 +156,12 @@ def redactar(e: Estado) -> dict:
         try:
             hechos = "\n".join(f"{h['herramienta']} {json.dumps(h['argumentos'], ensure_ascii=False)}: {para_llm(h['filas'])}"
                                for h in utiles)
-            texto = obtener_llm().invoke(REDACTAR.format(pregunta=e["pregunta"], hechos=hechos)).text
+            texto = pedir_al_llm(REDACTAR.format(pregunta=e["pregunta"], hechos=hechos)).text
             texto = re.sub(r"[\[(]?https?://\S+", "", texto).strip()
             if texto:
                 return {"respuesta": texto}
         except Exception as error:
-            print(f"(el LLM falló al redactar, se usa la plantilla: {error})", file=sys.stderr)
+            print(f"(el LLM falló al redactar, se usa la plantilla: {str(error)[:200]})", file=sys.stderr, flush=True)
     return {"respuesta": redactar_con_plantilla(utiles)}
 
 

@@ -39,6 +39,7 @@ app = FastAPI(title="HerbarioGraph", docs_url=None, redoc_url=None)
 turno = threading.Semaphore(2)        # como máximo 2 preguntas a la vez: la VM gratuita tiene 2 núcleos
 visitas: dict = defaultdict(deque)    # momento de las últimas preguntas de cada IP (solo en memoria)
 candado = threading.Lock()
+guardadas: dict = {}                  # respuestas del LLM ya dadas: repetir una pregunta no gasta cupo (se borran al reiniciar)
 
 
 def leer_articulos() -> dict:
@@ -90,7 +91,10 @@ def api_preguntar(p: Pregunta, request: Request) -> dict:
     if not turno.acquire(timeout=60):
         raise HTTPException(503, "Hay muchas preguntas en cola. Inténtalo en un momento.")
     try:
-        r = preguntar(p.pregunta.strip(), usar_llm=queda_saldo())
+        clave = " ".join(p.pregunta.lower().split())
+        r = guardadas.get(clave) or preguntar(p.pregunta.strip(), usar_llm=queda_saldo())
+        if r["modo"] == "llm" and len(guardadas) < 500:
+            guardadas[clave] = r
     except Exception as e:
         print(f"Error al responder: {e!r}", file=sys.stderr)
         raise HTTPException(503, "No se pudo consultar el grafo. Inténtalo de nuevo.") from e

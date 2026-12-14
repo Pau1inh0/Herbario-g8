@@ -31,7 +31,7 @@ const COLUMNAS = {
   registros: "Registros", de_gbif: "De GBIF", de_articulos: "De artículos", altitud_minima: "Altitud mín. (m)",
   altitud_maxima: "Altitud máx. (m)", nombre_registrado: "Nombre registrado", nombre_aceptado: "Nombre aceptado",
   presencia: "Presencia", especie_en_articulo: "Según el artículo", especie_en_gbif: "Según GBIF", ejemplos: "Ejemplos", fuentes: "Fuentes",
-  articulo: "Artículo", especies: "Especies", pasajes: "Pasajes",
+  articulo: "Artículo", especies: "Especies", especies_distintas: "Especies distintas", departamentos: "Departamentos", pasajes: "Pasajes",
 };
 
 let articulos = {}; // nombre del PDF -> { cita, url }, lo envía el servidor con cada respuesta
