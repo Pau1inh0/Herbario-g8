@@ -23,7 +23,7 @@ import time
 from functools import lru_cache
 from typing import Annotated, TypedDict
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
@@ -73,17 +73,21 @@ def obtener_llm():
         return ChatAnthropic(model=modelo or "claude-haiku-5-5", max_tokens=4000, timeout=40, max_retries=1)
     if proveedor == "openai":  # OpenAI o cualquier servicio compatible, con LLM_BASE_URL
         from langchain_openai import ChatOpenAI
-        return ChatOpenAI(model=modelo or "gpt-4o-mini", temperature=0, base_url=os.getenv("LLM_BASE_URL") or None)
+        return ChatOpenAI(model=modelo or "gpt-4o-mini", base_url=os.getenv("LLM_BASE_URL") or None, timeout=40, max_retries=1)
     return None
 
 
 def planificar(e: Estado) -> dict:
     if e["modo"] == "llm":
         try:
-            nuevos = [] if e["mensajes"] else [SystemMessage(SISTEMA), HumanMessage(e["pregunta"])]
-            r = obtener_llm().bind_tools(HERRAMIENTAS).invoke(e["mensajes"] + nuevos)
+            # los intentos anteriores van como texto: así el reintento funciona igual con cualquier proveedor
+            intentos = "".join(f"\n- {h['herramienta']}({json.dumps(h['argumentos'], ensure_ascii=False)}): "
+                               f"{h['error'] or 'sin resultados'}" for h in e["hechos"])
+            pregunta = e["pregunta"] + (f"\n\nYa probaste esto y no sirvió:{intentos}\nPrueba otra herramienta u otros filtros."
+                                        if intentos else "")
+            r = obtener_llm().bind_tools(HERRAMIENTAS).invoke([SystemMessage(SISTEMA), HumanMessage(pregunta)])
             if r.tool_calls:
-                return {"mensajes": nuevos + [r], "vueltas": e["vueltas"] + 1}
+                return {"mensajes": [r], "vueltas": e["vueltas"] + 1}
         except Exception as error:
             print(f"(el LLM falló al planificar, se usan reglas: {error})", file=sys.stderr)
     plan = [{**paso, "id": f"regla-{i}", "type": "tool_call"}
@@ -92,7 +96,7 @@ def planificar(e: Estado) -> dict:
 
 
 def ejecutar(e: Estado) -> dict:
-    hechos, mensajes = list(e["hechos"]), []
+    hechos = list(e["hechos"])
     for i, llamada in enumerate(e["mensajes"][-1].tool_calls):
         filas, error = [], None
         if i >= 3:
@@ -103,15 +107,13 @@ def ejecutar(e: Estado) -> dict:
             except Exception as ex:
                 error = str(ex)[:300]
         hechos.append({"herramienta": llamada["name"], "argumentos": llamada["args"], "filas": filas, "error": error})
-        contenido = error or (para_llm(filas) if filas else "Sin resultados. Prueba otra herramienta u otros filtros.")
-        mensajes.append(ToolMessage(contenido, tool_call_id=llamada["id"]))
     # GraphRAG: los conteos del grafo siempre se acompañan con los pasajes de artículos más parecidos
     usadas = {h["herramienta"] for h in hechos if h["filas"]}
     if usadas & {"buscar_colectas", "consulta_cypher"} and "buscar_en_articulos" not in {h["herramienta"] for h in hechos}:
         texto = {"texto": e["pregunta"]}
         hechos.append({"herramienta": "buscar_en_articulos", "argumentos": texto, "error": None,
                        "filas": POR_NOMBRE["buscar_en_articulos"].invoke(texto)})
-    return {"hechos": hechos, "mensajes": mensajes}
+    return {"hechos": hechos}
 
 
 def tras_ejecutar(e: Estado) -> str:

@@ -125,6 +125,17 @@ nano .env
 
 Completa **una** de estas opciones, guarda con `Ctrl+O`, `Enter` y sal con `Ctrl+X`:
 
+Gemini, con nivel gratuito (clave en <https://aistudio.google.com/api-keys>, sin activar la facturación):
+
+```
+LLM_PROVIDER=openai
+LLM_MODEL=gemini-4-hydrogen
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+OPENAI_API_KEY=tu_clave_de_gemini
+```
+
+Claude u otro servicio compatible con OpenAI:
+
 ```
 LLM_PROVIDER=anthropic
 LLM_MODEL=claude-haiku-5-5
