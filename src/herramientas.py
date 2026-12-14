@@ -80,14 +80,15 @@ def buscar_colectas(taxon: str = "Polylepis", region: str | None = None, altitud
                     colector: str | None = None, herbario: str | None = None, localidad: str | None = None,
                     agrupar_por: Literal["especie", "region", "colector", "herbario", "localidad", "decada"] = "especie",
                     ordenar_por: Literal["registros", "mayor_altitud", "menor_altitud", "mas_especies",
-                                         "mas_departamentos"] = "registros") -> list[dict]:
+                                         "mas_departamentos", "mas_antigua"] = "registros") -> list[dict]:
     """Busca colectas de herbario en el grafo y las cuenta por grupo. Incluye los sinónimos.
     taxon: género o especie ('Polylepis', 'Polylepis incana'). region: departamento del Perú.
     altitud_min y altitud_max en metros. herbario: acrónimo (USM = Herbario San Marcos).
     agrupar_por: lo que pide la pregunta: qué especies (especie), dónde (region), quién colectó (colector)...
     ordenar_por: mayor_altitud o menor_altitud solo si la pregunta pide el más alto o el más bajo.
     mas_especies cuenta especies distintas por grupo ('¿qué departamento tiene más especies?', con agrupar_por=region).
-    mas_departamentos cuenta departamentos distintos ('¿qué colector trabajó en más departamentos?', '¿en al menos 8?')."""
+    mas_departamentos cuenta departamentos distintos ('¿qué colector trabajó en más departamentos?', '¿en al menos 8?').
+    mas_antigua da la primera fecha de cada grupo ('¿cuál es la colecta más antigua y quién la hizo?', con agrupar_por=colector)."""
     p: dict = {"taxon": taxon.strip().lower()}
     if " " in p["taxon"]:  # especie: vale el nombre aceptado o cualquiera de sus sinónimos
         filtro_taxon = ("(toLower(e.nombre) = $taxon OR EXISTS {\n"
@@ -125,13 +126,16 @@ def buscar_colectas(taxon: str = "Polylepis", region: str | None = None, altitud
 
     orden = {"mayor_altitud": "altitud_maxima DESC", "menor_altitud": "altitud_minima",
              "mas_especies": "especies_distintas DESC, registros DESC",
-             "mas_departamentos": "departamentos DESC, registros DESC"}.get(ordenar_por, "registros DESC")
+             "mas_departamentos": "departamentos DESC, registros DESC", "mas_antigua": "primera_fecha"}.get(ordenar_por, "registros DESC")
     extra = ""  # columna que solo aparece cuando la pregunta la necesita
     if ordenar_por == "mas_especies":
         extra = "count(DISTINCT e) AS especies_distintas, "
     if ordenar_por == "mas_departamentos":
         partes.append("MATCH (c)-[:COLECTADO_EN]->(:Localidad)-[:UBICADA_EN]->(depto:Region)")
         extra = "count(DISTINCT depto) AS departamentos, "
+    if ordenar_por == "mas_antigua":
+        agregar("WITH *", [("c.fechaColecta IS NOT NULL", "", True)])
+        extra = "min(c.fechaColecta) AS primera_fecha, "
     if ordenar_por in ("mayor_altitud", "menor_altitud"):
         agregar("WITH *", [("c.altitudMetros IS NOT NULL", "", True)])
     if agrupar_por == "decada":
