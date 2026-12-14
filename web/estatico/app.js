@@ -73,10 +73,16 @@ function tabla(filas) {
     crear("tbody", {}, ...filas.map((f) => crear("tr", {}, ...claves.map((k) => celda(k, f[k], f)))))));
 }
 
+// El modelo marca énfasis como **negrita** y *cursiva*: se crean los elementos a mano, sin insertar HTML
+function conFormato(texto) {
+  return texto.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/).filter(Boolean).map((t) =>
+    /^\*\*[^*]+\*\*$/.test(t) ? crear("strong", {}, t.slice(2, -2)) : /^\*[^*]+\*$/.test(t) ? crear("em", {}, t.slice(1, -1)) : t);
+}
+
 function pintar(r) {
   articulos = r.articulos;
   const salida = $("#resultado");
-  salida.replaceChildren(crear("div", { clase: "respuesta" }, r.respuesta));
+  salida.replaceChildren(crear("div", { clase: "respuesta" }, ...conFormato(r.respuesta)));
   const pasajes = [];
   for (const h of r.hechos) {
     if (!h.filas.length) continue;

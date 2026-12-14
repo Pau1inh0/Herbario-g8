@@ -53,7 +53,8 @@ Modelo del grafo: `(Especimen)-[:IDENTIFICADO_COMO]->(Especie)-[:PERTENECE_A]->(
 - [x] Agente final, web y dashboard funcionando en local, en modo reglas (sin LLM).
 - [x] Desplegado en Oracle Cloud (2026-12-14): https://147-15-54-39.sslip.io. VM AMD (E5.Flex o E4.Flex, 2 OCPU, 12 GB) pagada con el crédito de prueba,
   que vence el 12/01/2027, porque no había ARM gratuitas. **Borrarla después de la exposición** o pasarla a ARM.
-- [ ] Probar el agente con la API del LLM elegida. Solo se probó con un servidor simulado y en modo reglas.
+- [x] Agente probado en la web pública con Claude Haiku 5.5 (2026-12-14): 8 preguntas nuevas respondidas en 2 a 5 s y 2 ajenas rechazadas.
+  Saldo prepago en Claude Console, sin recarga automática. Gemini gratuito también funciona, pero se satura.
 - [ ] Completar los `[COMPLETAR]` de `HerbarioGraph_Final.pptx`: responsable técnico, monto y constancia de envío.
 
 ## Reglas
